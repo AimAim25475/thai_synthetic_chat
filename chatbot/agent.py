@@ -1,6 +1,7 @@
 """Agent แบบง่าย: ให้ LLM เลือกเองว่าจะเรียก tool ไหน แล้ววนจนได้คำตอบ
 
 agent loop
+0. ค้นเอกสารด้วยข้อความล่าสุดของผู้ใช้ให้ก่อน (retrieve_first) แล้วใส่ผลค้น หรือบอกว่าไม่พบ ลงใน messages
 1. ส่ง messages พร้อมรายการ tool (JSON schema) ให้โมเดล
 2. ถ้าโมเดลตอบเป็น <tool_call>{"name": ..., "arguments": {...}}</tool_call>
    โค้ดของเราจะรันฟังก์ชันนั้น แล้วส่งผลกลับเป็นข้อความ role "tool" จากนั้นกลับไปข้อ 1
@@ -20,8 +21,8 @@ import llm
 import semantic
 
 
-# ต่อท้ายผลค้นเพื่อกำกับวิธีตอบ ไม่กระทบการเลือก tool เพราะโมเดลเลือก tool ก่อนเห็นผลค้น
-# 07_eval.py วัดแล้ว มีหรือไม่มีผ่านเท่ากัน (18/26) แต่ช้าขึ้นราว 0.9 วินาทีต่อข้อ
+# ต่อท้ายผลค้นเพื่อกำกับวิธีตอบ รวมถึงกรณีผลค้นผ่านเกณฑ์ความเกี่ยวข้องแต่ไม่มีคำตอบ (เช่น Bitcoin ETF) ให้ตอบว่าไม่พบ
+# วัดตอนโมเดลเลือกค้นเอง (retrieve_first=False) มีหรือไม่มีผ่านเท่ากัน 18/26 ยังไม่ได้วัดซ้ำในโหมดค้นให้ก่อน
 ANSWER_RULES = (
     "\n\n---\nตอบคำถามล่าสุดของผู้ใช้จากเอกสารข้างบนเท่านั้น เริ่มด้วยสิ่งที่เอกสารบอกตรงๆ ห้ามตอบขัดกับเอกสาร "
     "และอ้างเลขเอกสาร เช่น [1] ถ้าเอกสารไม่มีคำตอบ ให้ตอบว่า \"ไม่พบข้อมูลนี้ในเอกสาร\" "
@@ -85,6 +86,23 @@ AGENT_SYSTEM = (
     "- การคำนวณเงินลงทุน ให้เรียก calculate_investment ห้ามคิดเลขเอง\n"
     "- คำทักทาย คำขอบคุณ หรือคุยเรื่องทั่วไป ตอบได้เลยโดยไม่ต้องเรียก tool"
 )
+
+# run() ค้นเอกสารให้ก่อนทุกข้อความ ไม่รอให้โมเดลเลือกเรียก search_docs เอง เพราะโมเดลไม่ค้นในบางคำถามที่ควรค้น
+# และการตัดสินใจพลิกได้จากเรื่องเล็กๆ เช่นเครื่องหมายคำพูด ถ้าคะแนน reranker ของชิ้นที่ดีที่สุดต่ำกว่าเกณฑ์ ถือว่าไม่มีเอกสารที่เกี่ยวข้อง
+# เกณฑ์มาจากการวัด: คำทักทายและคำถามนอกเรื่องได้ไม่เกิน 0.002 ส่วนคำถามที่เอกสารมีคำตอบได้ตั้งแต่ 0.062 (ดู CHANGELOG.md)
+RELEVANCE_THRESHOLD = 0.01
+NO_DOCS_NOTE = (
+    "ระบบค้นเอกสารให้แล้ว ไม่พบเอกสารที่เกี่ยวข้องกับข้อความล่าสุดของผู้ใช้\n"
+    "- ถ้าเป็นคำทักทายหรือคำขอบคุณ ให้ตอบสั้นๆ ตามปกติ\n"
+    "- ถ้าผู้ใช้ถามว่าเก็บเงิน ออมเงิน หรือลงทุนทุกเดือน แล้วจะได้เงินเท่าไร ให้เรียก calculate_investment (ไม่มีผลตอบแทนให้ใส่ 0)\n"
+    "- นอกนั้นให้ตอบว่า \"ขออภัย ผมตอบได้เฉพาะคำถามเรื่องการลงทุนจากเอกสารที่มี\" ห้ามตอบจากความรู้ของตัวเอง"
+)
+
+
+def relevance(query: str) -> float:
+    """คะแนน reranker (0-1) ของชิ้นเอกสารที่ตรงกับข้อความที่สุด"""
+    hits = semantic.get_hybrid().search(query, k=1)
+    return hits[0][1] if hits else 0.0
 
 
 _TOOL_CALL = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.DOTALL)
@@ -156,11 +174,15 @@ def run(
     on_step: Callable[[Step], None] | None = None,
     temperature: float = 0.0,
     max_new_tokens: int = 512,
+    retrieve_first: bool = True,
 ) -> AgentResult:
     """วน: ให้โมเดลเลือก tool -> รัน tool -> ส่งผลกลับ จนกว่าโมเดลจะตอบเป็นข้อความธรรมดา
 
     max_steps จำกัดจำนวนรอบ กันโมเดลเรียก tool วนไม่จบ
     on_step ถูกเรียกทุกครั้งที่รัน tool เสร็จ (ใช้แสดงความคืบหน้า)
+    retrieve_first ค้นเอกสารด้วยข้อความล่าสุดของผู้ใช้ก่อนให้โมเดลเริ่มคิด
+        ถ้าไม่มีเอกสารที่เกี่ยวข้อง จะบอกโมเดลแทนว่าห้ามตอบจากความรู้ของตัวเอง
+        ปิดได้ถ้าอยากเห็นโมเดลเลือกเรียก tool เองทั้งหมด
     """
     messages = list(messages)
     steps: list[Step] = []
@@ -170,6 +192,18 @@ def run(
         steps.append(step)
         if on_step:
             on_step(step)
+
+    if retrieve_first and messages and messages[-1]["role"] == "user":
+        query = messages[-1]["content"]
+        if relevance(query) >= RELEVANCE_THRESHOLD:
+            # ใส่ผลค้นในรูปเดียวกับที่โมเดลเรียก tool เอง โมเดลจึงอ่านและอ้างอิงได้เหมือนเดิม
+            call = {"name": "search_docs", "arguments": {"query": query}}
+            result = run_tool(call["name"], call["arguments"])
+            messages.append({"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": call}]})
+            messages.append({"role": "tool", "name": call["name"], "content": result})
+            record(Step(call["name"], call["arguments"], result))
+        else:
+            messages.append({"role": "system", "content": NO_DOCS_NOTE})
 
     for _ in range(max_steps):
         text = llm.generate(messages, tools=SCHEMAS, temperature=temperature, max_new_tokens=max_new_tokens)

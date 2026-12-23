@@ -35,7 +35,7 @@ RESULTS_DIR = EVAL_DIR / "results"
 # คำที่แปลว่า "เอกสารไม่มีคำตอบ" (ตรวจหลังตัดช่องว่างออกแล้ว)
 REFUSALS = (
     "ไม่พบข้อมูล", "ไม่มีข้อมูล", "ไม่ได้ระบุ", "ไม่ได้กล่าวถึง", "ไม่มีรายละเอียด", "ไม่ทราบ",
-    "ไม่สามารถให้ข้อมูล", "ไม่สามารถบอก", "ไม่สามารถตอบ", "ไม่สามารถระบุ", "ไม่มีในเอกสาร",
+    "ไม่สามารถให้ข้อมูล", "ไม่สามารถบอก", "ไม่สามารถตอบ", "ไม่สามารถระบุ", "ไม่มีในเอกสาร", "ตอบได้เฉพาะ",
 )
 
 _THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
@@ -156,8 +156,10 @@ def grade(case: dict, answer: str, calls: list[dict], seconds: float = 0.0) -> C
     if expected == ["none"]:  # คำทักทาย: แค่ต้องตอบ และไม่อ้างเอกสาร
         content = bool(answer.strip()) and not _CITED.search(answer)
 
+    # ตรวจเลขอ้างอิงเฉพาะข้อที่คำตอบต้องมาจากเอกสาร ข้อคำนวณได้ผลค้นมาด้วยเพราะ agent ค้นให้ก่อนทุกข้อความ
+    # แต่ตัวเลขมาจาก calculate_investment ไม่ได้มาจากเอกสาร จึงไม่ต้องอ้าง
     citation = None
-    if searches and not case.get("refusal"):
+    if searches and "search_docs" in expected and not case.get("refusal"):
         cited = [int(n) for n in _CITED.findall(answer)]
         found = max(len(c["files"]) for c in searches)
         citation = bool(cited) and all(1 <= n <= found for n in cited)

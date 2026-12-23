@@ -100,7 +100,8 @@ def one_call_demo() -> None:
 
 def loop_demo() -> None:
     line("ส่วนที่ 3: agent loop = ให้โมเดลเรียก tool วนไปจนได้คำตอบ")
-    print("1) ส่งคำถาม + tool  2) ถ้าโมเดลขอเรียก tool ให้รันแล้วส่งผลกลับ  3) วนจนโมเดลตอบเป็นข้อความธรรมดา\n")
+    print("1) ส่งคำถาม + tool  2) ถ้าโมเดลขอเรียก tool ให้รันแล้วส่งผลกลับ  3) วนจนโมเดลตอบเป็นข้อความธรรมดา")
+    print("ส่วนนี้ปิด retrieve_first เพื่อดูว่าโมเดลเลือกเองทั้งหมด (ตอนใช้งานจริงระบบค้นเอกสารให้ก่อนเสมอ ดู CHANGELOG.md)\n")
     questions = [
         CALC_QUESTION,
         "ถ้าหุ้นทั้งตลาดร่วงหนักๆ เขาจะหยุดให้ซื้อขายไหม",
@@ -110,7 +111,7 @@ def loop_demo() -> None:
     for question in questions:
         print(f"คำถาม: {question}")
         start = time.perf_counter()
-        result = agent.run(agent_messages(question), on_step=show_step)
+        result = agent.run(agent_messages(question), on_step=show_step, retrieve_first=False)
         seconds = time.perf_counter() - start
         for text in result.discarded:
             print(f"  [ทิ้งข้อความที่โมเดลเขียนก่อนเรียก tool] {search._short(text, 110)}")
@@ -199,7 +200,7 @@ def memory_demo() -> None:
         print(f"\nผู้ใช้: {text}")
 
         def respond(messages: list[dict]) -> str:
-            result = agent.run(messages, on_step=show_step)
+            result = agent.run(messages, on_step=show_step, retrieve_first=False)
             steps.extend(result.steps)
             return result.answer
 
@@ -219,7 +220,7 @@ def memory_demo() -> None:
             "\nสังเกต: คำถามที่ 2 โมเดลไม่ได้ค้นเอกสาร แต่ตอบจากประวัติแชตหรือความรู้ของตัวเอง ทั้งที่ system prompt สั่งให้ค้นก่อนตอบ"
             "\n        คำตอบจึงไม่ได้อิงเอกสาร (agent.check_citations ลบเลขอ้างอิงที่โมเดลใส่มาเองออกแล้ว เพราะรอบนี้ไม่มีเอกสารให้อ้าง)"
             "\n        นี่คือข้อจำกัดของโมเดล 4B: ทำตามคำสั่งยาวๆ ได้ไม่ครบ โดยเฉพาะเมื่อมีประวัติแชตยาวขึ้น"
-            "\n        ทางแก้คือใช้โมเดลที่ใหญ่กว่า (ตั้ง CHATBOT_MODEL) แล้ววัดผลซ้ำด้วยส่วนที่ 4 ก่อนเปลี่ยนจริง"
+            "\n        ทางแก้ที่ใช้จริงคือให้โค้ดค้นให้ก่อนทุกข้อความ (retrieve_first ของ agent.run ซึ่งส่วนนี้ปิดไว้) ดู CHANGELOG.md"
         )
 
     stored = memory.session("demo").messages
@@ -230,7 +231,7 @@ def memory_demo() -> None:
 
 
 def chat_loop() -> None:
-    print("คุยกับ agent ได้เลย มันจะค้นเอกสารหรือคำนวณเองเมื่อจำเป็น")
+    print("คุยกับ agent ได้เลย ระบบค้นเอกสารให้ก่อนทุกข้อความ และโมเดลเรียกเครื่องคิดเลขเองเมื่อจำเป็น")
     print("คำสั่ง: /reset ล้างความจำ | ออก จบการคุย")
     llm.get_model()
     semantic.get_hybrid()

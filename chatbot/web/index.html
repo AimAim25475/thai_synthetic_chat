@@ -295,8 +295,8 @@ async function send(text) {
         else if (event === "step") bot.step(data);
         else if (event === "answer") {
           answered = true;
-          const searched = data.steps.some((s) => s.name === "search_docs");
-          const note = searched ? "ตอบจากเอกสาร" : data.steps.length ? "ตอบจากผลคำนวณ" : "ตอบโดยไม่ได้ค้นเอกสาร";
+          const used = (name) => data.steps.some((s) => s.name === name);
+          const note = used("calculate_investment") ? "ตอบจากผลคำนวณ" : used("search_docs") ? "ตอบจากเอกสาร" : "ไม่พบเอกสารที่เกี่ยวข้อง";
           bot.answer(data.reply, `${note} · ใช้เวลา ${data.seconds} วินาที`);
         } else if (event === "error") {
           answered = true;
