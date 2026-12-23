@@ -10,7 +10,7 @@ This folder contains a minimal, repo-aligned workflow to satisfy Topic 3 require
 
 - `libs/Classification.py`: routes `chat_mode` vs `qa_mode` (CountVectorizer + LogisticRegression)
 - `libs/Chitchat.py`: generative model via Hugging Face (`4s4ki/doodownnakumkuing`)
-- `libs/QA.py`: Haystack extractive QA (Elasticsearch + `FARMReader`)
+- `libs/QA.py`: Haystack extractive QA (Elasticsearch + `FARMReader`). Removed; see the main README to restore it.
 
 ## What we add
 

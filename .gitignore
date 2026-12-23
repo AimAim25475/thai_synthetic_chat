@@ -25,7 +25,12 @@ Thumbs.db
 models_trained/
 data/thai_synth/
 *.log
-save_qa_log.txt
+# เวกเตอร์ของเอกสารที่ chatbot/semantic.py คำนวณเก็บไว้ (สร้างใหม่ได้เสมอ)
+chatbot/cache/
+# ผลวัดของบทที่ 7 แต่ละรอบ (รันใหม่ได้เสมอ)
+chatbot/eval/results/
+# notebook ของบทที่ 1-7 (ใช้เฉพาะในเครื่อง)
+chatbot/notebooks/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -33,8 +38,6 @@ save_qa_log.txt
 
 # CSV files (generated)
 **/small_bot_result*.csv
-**/eval_qa_responses*.csv
-**/eval_qa_responses*.json
 
 # Docker
 .env

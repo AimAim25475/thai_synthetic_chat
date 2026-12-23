@@ -1,0 +1,13 @@
+# ติดตั้ง PyTorch แยกก่อน การ์ด RTX 50 series ต้องใช้ build CUDA 12.8 ขึ้นไป:
+#   uv pip install torch --index-url https://download.pytorch.org/whl/cu130
+transformers>=5.0
+accelerate
+huggingface_hub
+pythainlp
+rank_bm25
+fastapi
+uvicorn
+# สำหรับรันบทเรียนแบบ notebook (.ipynb) ใน VS Code
+ipykernel
+ipywidgets
+pandas

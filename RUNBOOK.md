@@ -1,5 +1,8 @@
 # RUNBOOK — CHITCHAT Thai Synthetic Data (Both: Chat + QA)
 
+> **Note:** The QA stack (Haystack + Elasticsearch: `libs/QA.py`, `requirements-qa.txt`, `docker-compose.yml`, `eval/save_qa_responses.py`) has been removed from this repo. Steps 2, the QA parts of step 7, and "Docker-only run" need those files. Restore them with:
+> `git checkout e26d125 -- libs/QA.py requirements-qa.txt docker-compose.yml eval/save_qa_responses.py`
+
 This runbook preserves the exact steps to reproduce the Topic 3 workflow after a PC reset.
 
 Goal:

@@ -10,7 +10,7 @@ This folder contains a minimal evaluation harness for the running FastAPI endpoi
 
 ## Run
 
-1) Start the API (and Elasticsearch if QA enabled).
+1) Start the API (`bot_api.py`). The QA backend was removed, so requests forced to `qa` mode are answered by the chat model.
 2) Generate + filter a JSONL file (see `synthetic/`).
 3) Evaluate:
 

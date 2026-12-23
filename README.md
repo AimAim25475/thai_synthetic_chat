@@ -1,408 +1,179 @@
-# Thai Synthetic Data Generation Pipeline
+# Thai Chatbot: เรียนพื้นฐาน LLM ทีละขั้น
 
-A comprehensive pipeline for generating, filtering, evaluating, and analyzing Thai synthetic data using the Typhoon 3B language model.
+โปรเจกต์นี้สร้าง chatbot ภาษาไทยด้านการลงทุนทีละบท แต่ละบทสอนพื้นฐาน LLM หนึ่งเรื่อง ก่อนจะไปใช้ agent framework อย่าง LangChain
 
-## Overview
+| โฟลเดอร์ / ไฟล์ | คืออะไร |
+|---|---|
+| `chatbot/` | chatbot ใหม่ (LLM + system prompt + tool ค้นเอกสาร) แบ่งเป็นบทเรียน |
+| `context/` | เอกสารความรู้การลงทุน 58 ไฟล์ ใช้เป็นคลังให้ chatbot ค้น |
+| `synthetic/` | สร้างข้อมูลสังเคราะห์ภาษาไทยด้วย Typhoon ใช้ทำชุดทดสอบ |
+| `bot_api.py`, `libs/`, `eval/` | chatbot เวอร์ชันเดิม (ดูหัวข้อสุดท้าย) |
 
-This project automates the creation and validation of high-quality Thai synthetic data through a sequential pipeline:
-1. **Generate** - Create synthetic examples using Typhoon 3B LLM
-2. **Filter** - Keep only examples with ≥70% Thai characters
-3. **Extract** - Extract routing information for classification training
-4. **Evaluate** - Run API evaluation on cleaned data
-5. **Analyze** - Validate quality with 6-point scoring system
-6. **Report** - Generate comprehensive summary statistics
+## ติดตั้ง
 
-## Requirements
+ต้องมี [uv](https://docs.astral.sh/uv/) และการ์ดจอ NVIDIA ที่มี VRAM อย่างน้อย 10 GB (ทดสอบกับ RTX 5060 Ti 16 GB)
 
-- Python 3.8+
-- Docker & Docker Compose (for Elasticsearch)
-- CUDA-capable GPU (recommended for Typhoon 3B inference)
-- ~4GB free disk space
-
-## Installation
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/AimAim25475/thai_synthetic_data_generator.git
+```powershell
 cd thai_synthetic_data_generator
+uv python install 3.12
+uv venv --python 3.12 .venv
+# การ์ด RTX 50 series ต้องใช้ PyTorch build CUDA 12.8 ขึ้นไป
+uv pip install --python .venv\Scripts\python.exe torch --index-url https://download.pytorch.org/whl/cu130
+uv pip install --python .venv\Scripts\python.exe -r chatbot\requirements.txt
 ```
 
-### 2. Create virtual environment
-```bash
-python -m venv .venv
-.venv\Scripts\activate  # Windows
-source .venv/bin/activate  # macOS/Linux
-```
+ครั้งแรกที่รัน โมเดล [`typhoon-ai/typhoon2.5-qwen3-4b`](https://huggingface.co/typhoon-ai/typhoon2.5-qwen3-4b) (ประมาณ 8 GB) จะถูกดาวน์โหลดไปเก็บใน `~/.cache/huggingface`
+บท 4b ดาวน์โหลดเพิ่มอีกประมาณ 5.7 GB: embedding [`BAAI/bge-m3`](https://huggingface.co/BAAI/bge-m3) กับ [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) และ reranker [`BAAI/bge-reranker-v2-m3`](https://huggingface.co/BAAI/bge-reranker-v2-m3)
 
-### 3. Install dependencies
-```bash
-pip install -r chitchat_api/requirements.txt
-```
+## ใช้งาน chatbot
 
-### 4. Start Elasticsearch (required for QA evaluation)
-```bash
-docker-compose -f chitchat_api/docker-compose.yml up -d
-```
+ดับเบิลคลิก `start_chatbot.bat` (หรือรัน `.venv\Scripts\python chatbot\api.py`) แล้วรอให้มุมขวาบนของหน้าเว็บขึ้นว่า "พร้อม" (โหลดโมเดลประมาณ 20 วินาที)
 
-## Quick Start
+- เบราว์เซอร์จะเปิดหน้า http://127.0.0.1:8000 ให้เอง พิมพ์คำถามแล้วกด Enter
+- ใต้คำตอบมีแถบ "ค้นเอกสาร" หรือ "คำนวณ" กดเพื่อดูว่าบอทค้นด้วยคำอะไร และได้เอกสารชิ้นไหนมา
+- ปุ่ม "เริ่มบทสนทนาใหม่" ล้างความจำของบอท
+- ปิดหน้าต่างดำ (หรือกด Ctrl+C) เพื่อปิด chatbot ความจำทั้งหมดจะหายเมื่อปิด
 
-### Option 1: Interactive Mode (Recommended for Testing)
+## บทเรียน
 
-Generate Thai QA examples with an interactive terminal interface:
+รันจากโฟลเดอร์ `thai_synthetic_data_generator`:
 
-```bash
-python chitchat_api/synthetic/generate_typhoon.py --interactive
-```
+| บท | คำสั่ง | ได้เรียน | สถานะ |
+|---|---|---|---|
+| 1 | `.venv\Scripts\python chatbot\01_tokens.py` | token, temperature | พร้อม |
+| 2 | `.venv\Scripts\python chatbot\02_chat.py` (เพิ่ม `--chat` เพื่อคุยต่อเนื่อง) | system prompt, role, chat template | พร้อม |
+| 3 | `.venv\Scripts\python chatbot\03_memory.py` (เพิ่ม `--chat` เพื่อคุยเองและสลับผู้ใช้) | context window, ตัดประวัติตาม token, ความจำแยกตามผู้ใช้ | พร้อม |
+| 4 | `.venv\Scripts\python chatbot\04_search.py` (`--search` ลองค้นเอง, `--ask` ถามแล้วตอบจากเอกสาร) | แบ่งเอกสาร, ตัดคำไทย, BM25, วัดผลการค้น, RAG แบบง่าย | พร้อม |
+| 4b | `.venv\Scripts\python chatbot\04b_hybrid.py` (`--search` เทียบ BM25 กับ hybrid) | embedding, ค้นตามความหมาย, hybrid ด้วย RRF, reranker, เลือกวิธีจากผลวัด | พร้อม |
+| 5 | `.venv\Scripts\python chatbot\05_agent.py` (`--chat` คุยกับ agent เอง) | tool calling, JSON schema, agent loop, วัดผลการเลือก tool, ใช้คู่กับความจำ | พร้อม |
+| 6 | `start_chatbot.bat` หรือ `.venv\Scripts\python chatbot\api.py` | API ด้วย FastAPI, session, คิว GPU, streaming, หน้าเว็บแชต | พร้อม |
+| 7 | `.venv\Scripts\python chatbot\07_eval.py` (`--part 2` รันชุดทดสอบอย่างเดียว, `--recheck` ตรวจคำตอบเดิมด้วยกฎใหม่, `--compare` เทียบผล) | ชุดทดสอบคำตอบ, ตรวจด้วยกฎ, แยกสาเหตุ, LLM-as-judge, เปลี่ยนทีละอย่างแล้ววัดใหม่ | พร้อม |
+| 8 | ทำบทที่ 5 ใหม่ด้วย LangChain | agent framework | ยังไม่ทำ |
 
-Then follow the prompts:
-- Model: `typhoon-ai/llama3.2-typhoon2-3b`
-- Task: `4` (for QA) or `1` (for all)
-- Examples: `5` (quick test) or `50` (full batch)
-- Device: `1` (auto-detect)
-- Start: `y`
+| ไฟล์ | ใช้ทำอะไร |
+|---|---|
+| `chatbot/llm.py` | โค้ดที่ทุกบทใช้ร่วมกัน: โหลดโมเดล, chat template, นับ token, generate |
+| `chatbot/memory.py` | ความจำ: เก็บประวัติแยกตามผู้ใช้ และตัดตามงบ token |
+| `chatbot/search.py` | แบ่งเอกสารเป็นชิ้น + ค้นด้วย BM25 (บทที่ 4) |
+| `chatbot/semantic.py` | embedding + hybrid + reranker และ `search_docs()` ที่ agent ใช้ (บท 4b) |
+| `chatbot/agent.py` | tool ทั้งหมด, อ่าน tool call, agent loop, ตรวจเลขอ้างอิง (บทที่ 5) |
+| `chatbot/api.py` | server FastAPI: endpoint สำหรับหน้าเว็บและโปรแกรมอื่น (บทที่ 6) |
+| `chatbot/web/index.html` | หน้าเว็บแชต ไฟล์เดียว ไม่ใช้ library ภายนอก (บทที่ 6) |
+| `chatbot/eval/retrieval_questions.json` | คำถามทดสอบการค้น 38 ข้อ (ศัพท์ตรง 20, ถามอ้อม 18) |
+| `chatbot/eval/tool_routing.json` | ข้อความทดสอบการเลือก tool 14 ข้อ |
+| `chatbot/evaluate.py` | ตรวจคำตอบของ agent ด้วยกฎ, LLM-as-judge, บันทึกและโหลดผล (บทที่ 7) |
+| `chatbot/eval/answer_questions.json` | ชุดทดสอบคำตอบ 26 ข้อ พร้อมเฉลยและกฎตรวจ |
+| `chatbot/eval/results/` | ผลวัดแต่ละรอบ ตั้งชื่อตามโมเดล (ไม่เก็บใน git) |
 
-Expected time: 2-5 minutes for 5 examples, 30+ minutes for 50 examples.
+ผลวัดการค้นในบท 4b (hit@3 = ไฟล์ที่ถูกอยู่ใน 3 อันดับแรก):
 
-### Option 2: Run the Complete Pipeline
+| วิธี | ศัพท์ตรง hit@1 / hit@3 | ถามอ้อม hit@1 / hit@3 | เวลาต่อคำถาม |
+|---|---|---|---|
+| BM25 | 16/20 / 19/20 | 10/18 / 13/18 | < 1 ms |
+| embedding bge-m3 | 19/20 / 19/20 | 16/18 / 17/18 | 10 ms |
+| hybrid BM25 + bge-m3 (ไม่มี rerank) | 20/20 / 20/20 | 12/18 / 15/18 | 11 ms |
+| hybrid + rerank (ที่ `search_docs()` ใช้) | 20/20 / 20/20 | 15/18 / 18/18 | 94 ms |
 
-1. Open `Thai_synthetic_data_generated.ipynb` in Jupyter
-2. Configure settings in Cell 2 (model name, device, API URL)
-3. Ensure `raw.jsonl` exists with source examples
-4. Run all cells sequentially
+hybrid ที่ไม่มี reranker ไม่ได้ดีกว่า embedding อย่างเดียวในทุกด้าน (ข้อถามอ้อม hit@1 ลดลง) ต้องมี reranker ด้วยจึงได้ผลรวมดีที่สุด ผลเต็มอยู่ในส่วนที่ 5 ของบท 4b
 
-### Expected Output
-- `raw.jsonl` - Generated synthetic data
-- `filtered.jsonl` - Thai-language filtered data (≥70% Thai chars)
-- Quality metrics:
-  - Thai Answer Rate: >96%
-  - Average Quality Score: >85/100
+ผลบทที่ 5 (Typhoon 2.5 4B, temperature 0): เลือก tool ถูก 12/14 ข้อ
+- ข้อที่ผิด: "Bitcoin ETF คืออะไร" ตอบเองโดยไม่ค้น และ "เก็บเงินเดือนละหมื่น 5 ปี ไม่มีผลตอบแทน" คิดเลขเองแทนเรียกเครื่องคิดเลข
+- คำถามต่อเนื่อง เช่น "แล้วมันต่างจากวอแรนต์ยังไง" โมเดลมักไม่ค้นใหม่ คำตอบจึงไม่อิงเอกสาร ปรับ system prompt แล้วไม่ดีขึ้น (ลองแล้ว 2 แบบ แบบที่ยาวขึ้นเลือก tool ถูกเหลือ 9/14)
+- สิ่งที่แก้ด้วยโค้ดแล้ว: ทิ้งคำตอบเดาที่โมเดลเขียนก่อนเรียก tool, ลบเลขอ้างอิงเมื่อรอบนั้นไม่ได้ค้นเอกสาร
+- ต่อท้ายผลค้นด้วยคำสั่งวิธีตอบ (`ANSWER_RULES`) แล้ว แต่บทที่ 7 วัดแล้วว่าไม่ได้ช่วย: ข้อ "หุ้นร่วงหนักๆ จะหยุดซื้อขายไหม" ยังตอบขึ้นต้นว่า "ไม่ใช่ครับ" ทั้งแบบมีและไม่มีคำสั่งนี้
 
-## Interactive QA Generation
+## บทที่ 6: API และหน้าเว็บ
 
-Generate Thai synthetic QA examples using an interactive terminal interface:
+`chatbot/api.py` เปิด server ที่ `127.0.0.1` (เข้าได้เฉพาะเครื่องนี้) port 8000 เปลี่ยนได้ด้วย `--port`
 
-### Run Interactive Mode
+| endpoint | ใช้ทำอะไร |
+|---|---|
+| `GET /` | หน้าเว็บแชต |
+| `GET /health` | โหลดโมเดลเสร็จหรือยัง (`ready`) และกำลังตอบคำถามอื่นอยู่ไหม (`busy`) |
+| `POST /chat` | ส่ง `{"session_id", "message"}` ได้คำตอบกับรายการ tool ที่เรียก เหมาะกับโปรแกรมอื่น เช่น n8n |
+| `POST /chat/stream` | เหมือน `/chat` แต่ส่งความคืบหน้าทีละขั้นแบบ Server-Sent Events หน้าเว็บใช้ตัวนี้ |
+| `GET /history/{session_id}` | ประวัติแชตที่ยังอยู่ในความจำ |
+| `POST /reset` | ล้างความจำของ `session_id` นั้น |
+| `GET /docs` | เอกสาร API ที่ FastAPI สร้างให้เอง กดลองยิง API จากหน้านี้ได้ |
 
-```bash
-python chitchat_api/synthetic/generate_typhoon.py --interactive
-```
+ลองเรียกจาก PowerShell:
 
-### Step-by-Step Guide
-
-The script will prompt you for:
-
-1. **Model Name** (required)
-   ```
-   [*] Model name: typhoon-ai/llama3.2-typhoon2-3b
-   ```
-
-2. **Seeds File Path** (default provided)
-   ```
-   [*] Seeds file path [chitchat_api/synthetic/seeds_thai.json]: 
-   (Press Enter to use default)
-   ```
-
-3. **Output JSONL Path** (where to save results)
-   ```
-   [*] Output JSONL file path [raw.jsonl]: qa_examples.jsonl
-   ```
-
-4. **Task Type** (what to generate)
-   ```
-   [Task Type]
-   1. all      - Generate route, chitchat, QA
-   2. route    - Generate routing examples only
-   3. chitchat - Generate chitchat examples only
-   4. qa       - Generate QA examples only
-   
-   Select [1-4] or type (all/route/chitchat/qa) [1]: 4
-   ```
-
-5. **Number of Examples** (quick test: use 5)
-   ```
-   [*] Number of examples per category [50]: 5
-   ```
-
-6. **Max Tokens Per Example** (default 512 is good)
-   ```
-   [*] Max tokens per example [512]: 
-   (Press Enter for default)
-   ```
-
-7. **Temperature** (default 0.7 balances creativity and consistency)
-   ```
-   [*] Temperature (0.1-2.0) [0.7]: 
-   (Press Enter for default)
-   ```
-
-8. **Device** (GPU or CPU)
-   ```
-   [Device]
-   1. auto  - Auto-detect GPU/CPU
-   2. cuda  - Force GPU (if available)
-   3. cpu   - Force CPU only
-   
-   Select [1-3] or type (auto/cuda/cpu) [1]: 1
-   ```
-
-9. **Data Type** (precision level)
-   ```
-   [Data Type]
-   1. auto     - Auto-detect (recommended)
-   2. float16  - Half precision (faster, less memory)
-   3. float32  - Full precision (more memory)
-   
-   Select [1-3] or type (auto/float16/float32) [1]: 1
-   ```
-
-10. **Min Thai Character Ratio** (quality filter)
-    ```
-    [*] Min Thai character ratio (0.0-1.0) [0.70]:
-    (Press Enter for default - requires 70% Thai)
-    ```
-
-11. **Confirmation** (review and start)
-    ```
-    Configuration Summary:
-    ======================================================================
-    Model:          typhoon-ai/llama3.2-typhoon2-3b
-    Seeds:          chitchat_api/synthetic/seeds_thai.json
-    Output:         qa_examples.jsonl
-    Task:           qa
-    Examples:       5 per category
-    Max Tokens:     512
-    Temperature:    0.7
-    Device:         auto
-    Data Type:      auto
-    Thai Ratio:     0.7
-    ======================================================================
-    
-    [?] Start generation? (y/n) [y]: y
-    ```
-
-### Expected Output
-
-Generated file (`qa_examples.jsonl`) with entries like:
-
-```json
-{
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "task_type": "qa",
-  "user": "บอกความหมายของการลงทุนในหุ้น",
-  "assistant": "การลงทุนในหุ้นคือการซื้อส่วนแบ่ง (share) ของบริษัท เพื่อให้คุณมีส่วนได้ส่วนเสีย ในกำไร/ขาดทุนของบริษัทนั้น...",
-  "label": "qa_mode",
-  "style": null,
-  "tags": ["gen", "financial"],
-  "source": "synthetic",
-  "quality_score": 0.92
-}
-```
-
-### Verify Quality
-
-View the generated data:
 ```powershell
-Get-Content qa_examples.jsonl -Head 3
+$body = @{ session_id = "test"; message = "DW คืออะไร" } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/chat -Method Post -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))
 ```
 
-Or parse as JSON:
+- **ความจำแยกตาม `session_id`:** หน้าเว็บสุ่มรหัสเก็บไว้ในเบราว์เซอร์ ถ้าต่อกับ LINE ผ่าน n8n ให้ส่ง user id ของ LINE เป็น `session_id`
+- **ตอบทีละคำถาม:** GPU มีโมเดลชุดเดียว คำถามที่มาพร้อมกันจะรอคิว (ใช้ lock)
+- **ความจำอยู่ใน RAM:** ปิด server แล้วหายหมด ถ้าใช้งานจริงต้องเก็บลงฐานข้อมูล
+- **ต่อจากเครื่องอื่นหรือจาก n8n บน cloud:** ต้องเปิดด้วย `--host 0.0.0.0` หรือใช้ tunnel เช่น ngrok ไม่ควรเปิดออกอินเทอร์เน็ตโดยไม่มีการยืนยันตัวตน เพราะใครก็ใช้ GPU ของเครื่องนี้ได้
+
+เปลี่ยนโมเดลได้ด้วยตัวแปรแวดล้อม `CHATBOT_MODEL` (LLM) และ `CHATBOT_EMBED` (`bge-m3` หรือ `qwen3-0.6b`)
+
+ถ้าโหลดโมเดลแล้วเจอ `The paging file is too small` (os error 1455) หรือ `Insufficient system resources` (os error 1450) แปลว่าหน่วยความจำไม่พอ
+ให้ปิดโปรแกรมที่ใช้หน่วยความจำเยอะ เช่น เกม หรือบทเรียนที่เปิดค้างไว้ในหน้าต่างอื่น (แต่ละบทโหลดโมเดลของตัวเอง เปิดพร้อมกันสองบทจะเกิน VRAM 16 GB) แล้วรันใหม่
+
+## บทที่ 7: วัดคุณภาพคำตอบ
+
+ชุดทดสอบ `chatbot/eval/answer_questions.json` มี 26 ข้อ:
+- เอกสาร 14 ข้อ
+- นอกเอกสาร 3 ข้อ (ต้องตอบว่าไม่พบ)
+- คำนวณ 4 ข้อ
+- ทักทาย 2 ข้อ
+- ถามต่อจากบทสนทนาเดิม 3 ข้อ
+
+แต่ละข้อตรวจ 4 อย่างแยกกัน:
+- **tool:** เลือก tool ถูกไหม
+- **ค้นเจอ:** ผลค้นมีไฟล์เฉลยไหม
+- **เนื้อหา:** มีคำหรือตัวเลขที่ต้องมี และไม่มีข้อความที่ขัดกับเอกสาร
+- **อ้างอิง:** อ้างเลขเอกสารที่มีอยู่จริงไหม
+
+ผล Typhoon 2.5 4B (temperature 0) หลังแก้กฎตรวจแล้ว:
+
+| ชุด | เอกสาร | นอกเอกสาร | คำนวณ | ทักทาย | ถามต่อ | รวม | วินาที/ข้อ |
+|---|---|---|---|---|---|---|---|
+| agent ปัจจุบัน (hybrid+rerank, มี `ANSWER_RULES`) | 11/14 | 2/3 | 3/4 | 2/2 | 0/3 | 18/26 | 5.5 |
+| ไม่มี `ANSWER_RULES` | 11/14 | 2/3 | 3/4 | 2/2 | 0/3 | 18/26 | 4.6 |
+| ค้นด้วย BM25 อย่างเดียว | 6/14 | 2/3 | 3/4 | 2/2 | 0/3 | 13/26 | 4.4 |
+
+- **ข้อที่ตก 8 ข้อ:** เลือก tool ผิด 6 ข้อ และเขียนคำตอบผิด 2 ข้อ (ข้อ circuit-breaker ขึ้นต้นว่า "ไม่ใช่ครับ" ส่วนข้อภาษีขายหุ้นตอบว่า "ใช่ ต้องเสียภาษี" ทั้งที่บุคคลธรรมดาได้รับยกเว้น)
+- **เลือก tool ผิด 6 ข้อ:** คำถามต่อเนื่องทั้ง 3 ข้อไม่ค้นหรือคำนวณใหม่ ข้อ SSF ตอบ "ไม่พบข้อมูล" ทั้งที่ยังไม่ได้ค้น ข้อ Bitcoin ETF ตอบถูกว่าไม่พบโดยไม่ได้ค้น ส่วนข้อ "เดือนละหมื่น" คิดเลขเอง
+- **การค้นมีผลกับคำตอบมาก:** ใช้ BM25 อย่างเดียว ข้อเอกสารตกจาก 11 เหลือ 6
+- **LLM judge (Typhoon ตัวเดียวกัน) ปล่อยคำตอบผิดผ่าน:** ตัดสินเฉลยว่าถูก 24/24 แต่จับคำตอบผิดได้ 24/26
+  - 2 คำตอบที่หลุดคือ "ไม่ใช่ครับ...แต่มี Circuit Breaker 10% 20%" และ "บุคคลธรรมดาอาจได้รับการยกเว้นภาษีภายใต้เงื่อนไข" ซึ่งเป็นความผิดแบบเดียวกับที่ตัว agent เองทำ
+  - judge จึงไม่เห็นข้อผิดของคำตอบจริงทั้ง 2 ข้อนี้ ถ้าจะใช้ judge ควรใช้โมเดลที่เก่งกว่าตัวที่ถูกตรวจ
+
+ระหว่างทำชุดทดสอบ กฎตรวจรั่วหลายจุด (คำตอบผิดแต่ผ่านกฎ) ต้องอ่านคำตอบจริงแล้วแก้กฎ แก้แล้วตรวจคำตอบเดิมใหม่ได้ด้วย `--recheck` โดยไม่ต้องให้โมเดลตอบใหม่
+
+เทียบกับโมเดลอื่น:
+
+```bat
+set CHATBOT_MODEL=<ชื่อโมเดลบน Hugging Face>
+.venv\Scripts\python chatbot\07_eval.py --part 2
+.venv\Scripts\python chatbot\07_eval.py --compare typhoon2.5-qwen3-4b <ชื่อโมเดลใหม่>
+```
+
+## สร้างข้อมูลสังเคราะห์ (`synthetic/`)
+
+ใช้โมเดล base `typhoon-ai/llama3.2-typhoon2-3b` (ดาวน์โหลดเพิ่มประมาณ 6.5 GB) สร้างตัวอย่าง 3 แบบ ได้แก่ `route`, `chitchat` และ `qa`
+
 ```powershell
-Get-Content qa_examples.jsonl | ConvertFrom-Json | Format-List
+.venv\Scripts\python -m synthetic.generate_typhoon --model typhoon-ai/llama3.2-typhoon2-3b --task all --n 50 --out data\thai_synth\raw.jsonl
+.venv\Scripts\python -m synthetic.filter_thai --in data\thai_synth\raw.jsonl --out data\thai_synth\filtered.jsonl
+.venv\Scripts\python -m synthetic.make_route_dataset --in data\thai_synth\filtered.jsonl --out data\thai_synth\route_train.csv
 ```
 
-### Command-Line Mode (Alternative)
+- `filter_thai` เก็บเฉพาะตัวอย่างที่มีตัวอักษรไทยอย่างน้อย 70% และตัดตัวซ้ำ
+- `make_route_dataset` ดึงตัวอย่าง `route` ออกมาเป็น CSV คอลัมน์ `question,label`
+- `profile_generation.py` วัดความเร็ว (token ต่อวินาที) และหน่วยความจำของการ generate
+- รายละเอียดการเรียกโมเดลอยู่ใน `HOW_TO_CALL_MODEL.md`
 
-If you prefer non-interactive mode:
+## chatbot เวอร์ชันเดิม (Topic 3)
 
-```bash
-python chitchat_api/synthetic/generate_typhoon.py \
-    --model typhoon-ai/llama3.2-typhoon2-3b \
-    --task qa \
-    --n 10 \
-    --out qa_examples.jsonl \
-    --device auto \
-    --dtype float16
-```
+`bot_api.py` ใช้ classifier (`libs/Classification.py`) เลือกระหว่างโมเดลคุยเล่น (`libs/Chitchat.py`) กับระบบ QA
 
-### Quick Test Settings
-
-For a fast validation test (2-3 minutes):
-```
-Model: typhoon-ai/llama3.2-typhoon2-3b
-Task: qa (option 4)
-Examples: 5
-Tokens: 512
-Temperature: 0.7
-Device: auto
-Data Type: auto
-Thai Ratio: 0.70
-```
-
-### Next: Filter & Evaluate
-
-After generation, filter the data:
-```bash
-python chitchat_api/synthetic/filter_thai.py \
-    --input qa_examples.jsonl \
-    --output filtered_qa.jsonl \
-    --min-ratio 0.70
-```
-
-Then evaluate with the API:
-```bash
-python chitchat_api/eval/eval_thai_api.py \
-    --base-url http://127.0.0.1:3001 \
-    --jsonl filtered_qa.jsonl
-```
-
-## Project Structure
-
-```
-chitchat_api/
-├── bot_api.py              # FastAPI server
-├── requirements.txt        # Python dependencies
-├── docker-compose.yml      # Elasticsearch setup
-├── synthetic/              # Data generation scripts
-│   ├── generate_typhoon.py
-│   ├── filter_thai.py
-│   └── make_route_dataset.py
-├── eval/                   # Evaluation scripts
-│   ├── eval_thai_api.py
-│   └── save_qa_responses.py
-└── libs/                   # Core modules
-    ├── Chitchat.py
-    ├── Classification.py
-    └── QA.py
-
-Thai_synthetic_data_generated.ipynb  # Main pipeline notebook
-raw.jsonl                             # Input data (not in repo)
-```
-
-## Configuration
-
-Edit Cell 2 in `Thai_synthetic_data_generated.ipynb`:
-```python
-CONFIG = {
-    "MODEL_NAME": "typhoon-ai/llama3.2-typhoon2-3b",
-    "DEVICE": "cuda",  # or "cpu" if no GPU
-    "DTYPE": "float16",
-    "API_BASE_URL": "http://127.0.0.1:3001",
-    "MAX_NEW_TOKENS": 96,
-    "N_EXAMPLES": 20,
-    "MIN_THAI_RATIO": 0.70,
-}
-```
-
-## Dependencies
-
-### Core
-- pandas - Data manipulation
-- torch - PyTorch framework
-- transformers - Hugging Face models
-- fastapi - API framework
-
-### Optional
-- elasticsearch - Required for QA evaluation
-- docker - For containerized services
-
-## Troubleshooting
-
-### ModuleNotFoundError: No module named 'torch'
-
-**Solution:** Reinstall dependencies:
-```bash
-pip install -r chitchat_api/requirements.txt
-```
-
-### CUDA/GPU Not Found
-
-**Solution:** Use CPU mode in CONFIG:
-```python
-CONFIG["DEVICE"] = "cpu"
-```
-
-Or install CUDA and PyTorch:
-- [NVIDIA CUDA Toolkit](https://developer.nvidia.com/cuda-downloads)
-- [PyTorch Installation](https://pytorch.org/get-started/locally/)
-
-### Elasticsearch Connection Error
-
-**Solution:** Start Elasticsearch with Docker:
-```bash
-docker-compose -f chitchat_api/docker-compose.yml up -d
-docker ps  # Verify running
-```
-
-### Port 3001 Already in Use
-
-**Solution:** Change the API port:
-```python
-CONFIG["API_BASE_URL"] = "http://127.0.0.1:3002"
-```
-
-### OutOfMemory Error on GPU
-
-**Solution:** Reduce parameters or use float16:
-```python
-CONFIG["DTYPE"] = "float16"  # Reduces memory by 50%
-CONFIG["MAX_NEW_TOKENS"] = 64  # Shorter generations
-```
-
-## Next Steps
-
-1. **Interactive QA Generation (Recommended for Testing):**
-   ```bash
-   python chitchat_api/synthetic/generate_typhoon.py --interactive
-   # Follow the prompts for model name, task type, examples, etc.
-   ```
-
-2. **Generate Raw Data (Command-Line Mode):**
-   ```bash
-   python chitchat_api/synthetic/generate_typhoon.py \
-       --model typhoon-ai/llama3.2-typhoon2-3b \
-       --task qa \
-       --n 20 \
-       --out chitchat_api/data/thai_synth/raw.jsonl
-   ```
-
-3. **Filter for Quality:**
-   ```bash
-   python chitchat_api/synthetic/filter_thai.py \
-       --input raw.jsonl \
-       --output filtered.jsonl \
-       --min-ratio 0.70
-   ```
-
-4. **Start API Server:**
-   ```bash
-   python chitchat_api/bot_api.py
-   ```
-
-5. **Evaluate Generated Examples:**
-   ```bash
-   python chitchat_api/eval/eval_thai_api.py \
-       --base-url http://127.0.0.1:3001 \
-       --jsonl filtered.jsonl
-   ```
-
-6. **Run Complete Pipeline:**
-   ```bash
-   jupyter notebook Thai_synthetic_data_generated.ipynb
-   ```
-
-7. **Fine-tune Models:**
-   - Use `route_train.csv` for classification fine-tuning
-   - Use `filtered.jsonl` for QA model fine-tuning
-
-## License
-
-MIT License - See [LICENSE](LICENSE) file for details.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to the following conditions.
-
-## Contact
-
-- **Author:** Rapeepat Ounkhom (AimAim25475)
-- **GitHub:** [AimAim25475](https://github.com/AimAim25475)
-- **Issues:** For bugs and feature requests, please open an [issue](https://github.com/AimAim25475/thai_synthetic_data_generator/issues)
+- ส่วน QA (Haystack 1.x + Elasticsearch) ถูกลบออกแล้ว ถ้าต้องการกู้คืน:
+  `git checkout e26d125 -- libs/QA.py requirements-qa.txt docker-compose.yml eval/save_qa_responses.py`
+- classifier ต้องใช้ข้อมูลในโฟลเดอร์ `CMSK/` ซึ่งไม่มีใน repo ตอนนี้ทุกข้อความจึงถูกส่งไปโมเดลคุยเล่น
+- `NLP_Binary_Classification.ipynb` คือ notebook ต้นแบบของ classifier (รันบน Google Colab)
+- `RUNBOOK.md` บันทึกขั้นตอนเดิมไว้ (path ในนั้นเป็นของเครื่องเดิม)
