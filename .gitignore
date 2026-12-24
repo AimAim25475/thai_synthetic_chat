@@ -31,6 +31,9 @@ chatbot/cache/
 chatbot/eval/results/
 # notebook ของบทที่ 1-7 (ใช้เฉพาะในเครื่อง)
 chatbot/notebooks/
+# เอกสารอธิบายระบบ (ใช้เฉพาะในเครื่อง)
+HOW_IT_WORKS.md
+ARCHITECTURE.md
 
 # Jupyter
 .ipynb_checkpoints/

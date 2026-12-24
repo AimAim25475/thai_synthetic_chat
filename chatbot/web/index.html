@@ -296,7 +296,10 @@ async function send(text) {
         else if (event === "answer") {
           answered = true;
           const used = (name) => data.steps.some((s) => s.name === name);
-          const note = used("calculate_investment") ? "ตอบจากผลคำนวณ" : used("search_docs") ? "ตอบจากเอกสาร" : "ไม่พบเอกสารที่เกี่ยวข้อง";
+          const note = used("calculate_investment") ? "ตอบจากผลคำนวณ"
+            : !used("search_docs") ? "ไม่พบเอกสารที่เกี่ยวข้อง · ตอบจากความรู้ของโมเดล"
+            : data.reply.includes("ไม่พบข้อมูลนี้ในเอกสาร") ? "ไม่พบคำตอบในเอกสาร · ส่วนที่อธิบายเพิ่มมาจากความรู้ของโมเดล"
+            : "ตอบจากเอกสาร";
           bot.answer(data.reply, `${note} · ใช้เวลา ${data.seconds} วินาที`);
         } else if (event === "error") {
           answered = true;

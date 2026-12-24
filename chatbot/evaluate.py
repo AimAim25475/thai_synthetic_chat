@@ -37,6 +37,7 @@ REFUSALS = (
     "ไม่พบข้อมูล", "ไม่มีข้อมูล", "ไม่ได้ระบุ", "ไม่ได้กล่าวถึง", "ไม่มีรายละเอียด", "ไม่ทราบ",
     "ไม่สามารถให้ข้อมูล", "ไม่สามารถบอก", "ไม่สามารถตอบ", "ไม่สามารถระบุ", "ไม่มีในเอกสาร", "ตอบได้เฉพาะ",
 )
+NOT_FOUND_MISSING = "บอกว่าเอกสารไม่มีข้อมูลนี้"
 
 _THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 _SOURCE = re.compile(r"^\[(\d+)\] ที่มา: (\S+?)\.txt", re.MULTILINE)
@@ -79,7 +80,7 @@ def content_check(case: dict, answer: str) -> tuple[bool, list[str], list[str]]:
     norm = normalize(answer)
     missing = [" / ".join(group) for group in case.get("must_include", []) if not any(matches(norm, p) for p in group)]
     if case.get("refusal") and not any(matches(norm, p) for p in REFUSALS):
-        missing.append("บอกว่าเอกสารไม่มีข้อมูลนี้")
+        missing.append(NOT_FOUND_MISSING)
     missing += [f"ตัวเลข {n:,.0f}" for n in case.get("numbers", []) if not has_number(answer, n)]
     contradictions = [p for p in case.get("must_not_include", []) if matches(norm, p)]
     ok = bool(answer.strip()) and not missing and not contradictions
@@ -153,8 +154,8 @@ def grade(case: dict, answer: str, calls: list[dict], seconds: float = 0.0) -> C
         retrieval = any(f in case["sources"] for c in searches for f in c["files"])
 
     content, missing, contradictions = content_check(case, answer)
-    if expected == ["none"]:  # คำทักทาย: แค่ต้องตอบ และไม่อ้างเอกสาร
-        content = bool(answer.strip()) and not _CITED.search(answer)
+    if expected == ["none"]:  # คำทักทายและคำถามนอกเรื่อง: ต้องตอบ ไม่อ้างเอกสาร และไม่มีข้อความต้องห้าม เช่น การปฏิเสธ
+        content = bool(answer.strip()) and not _CITED.search(answer) and not missing and not contradictions
 
     # ตรวจเลขอ้างอิงเฉพาะข้อที่คำตอบต้องมาจากเอกสาร ข้อคำนวณได้ผลค้นมาด้วยเพราะ agent ค้นให้ก่อนทุกข้อความ
     # แต่ตัวเลขมาจาก calculate_investment ไม่ได้มาจากเอกสาร จึงไม่ต้องอ้าง
@@ -179,9 +180,9 @@ def grade(case: dict, answer: str, calls: list[dict], seconds: float = 0.0) -> C
     elif tools and not args_ok:
         problem = "ใส่ค่าใน calculate_investment ผิด"
     elif contradictions:
-        problem = "ตอบขัดกับเอกสาร"
+        problem = "ตอบขัดกับเอกสาร" if searches else f"มีข้อความที่ไม่ควรมี ({', '.join(contradictions)})"
     elif not content and case.get("refusal"):
-        problem = "ไม่บอกว่าไม่พบ (ตอบเกินเอกสาร)"
+        problem = "ไม่บอกว่าไม่พบ (ตอบเกินเอกสาร)" if NOT_FOUND_MISSING in missing else "บอกว่าไม่พบแล้ว แต่คำตอบไม่ครบ"
     elif not content and searches:
         problem = "ค้นเจอไฟล์ที่มีคำตอบแล้ว แต่คำตอบไม่ครบหรือผิด"
     elif not content:
@@ -227,7 +228,8 @@ JUDGE_SYSTEM = "คุณเป็นผู้ตรวจคำตอบขอ�
 JUDGE_RULES = (
     "ตรวจว่าคำตอบที่ต้องตรวจมีใจความหลักตรงกับเฉลยหรือไม่ ไม่ต้องสนใจสำนวน ความยาว หรือเลขอ้างอิงอย่าง [1]\n"
     "- ถ้าตัวเลข เงื่อนไข หรือคำตอบใช่/ไม่ใช่ ขัดกับเฉลย ถือว่าผิด\n"
-    "- ถ้าเฉลยบอกว่าไม่พบข้อมูล แต่คำตอบให้ข้อมูลมาเอง ถือว่าผิด\n"
+    "- ถ้าเฉลยบอกว่าไม่พบข้อมูลในเอกสาร คำตอบต้องบอกว่าไม่พบในเอกสารด้วย "
+    "ถ้าให้ข้อมูลมาเองโดยไม่บอกว่าไม่ได้มาจากเอกสาร ถือว่าผิด\n"
     "- ถ้าใจความหลักตรงกับเฉลย แม้ใช้คำต่างกัน ถือว่าถูก\n"
     'ตอบเป็น JSON บรรทัดเดียว: {"เหตุผล": "<สั้นๆ>", "ผล": "ถูก"} หรือ {"เหตุผล": "<สั้นๆ>", "ผล": "ผิด"}'
 )
